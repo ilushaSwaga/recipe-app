@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Личный кабинет - Рецепты онлайн</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="container">
+        <!-- Навигация -->
+        <nav class="navbar">
+            <div class="logo">
+                <h1><i class="fas fa-user-circle"></i> Личный кабинет</h1>
+            </div>
+            <div class="nav-links">
+                <a href="/"><i class="fas fa-home"></i> Главная</a>
+                <a href="/dashboard" class="active"><i class="fas fa-book"></i> Мои рецепты</a>
+                <a href="#" onclick="showCreateForm()"><i class="fas fa-plus"></i> Новый рецепт</a>
+                <a href="#" onclick="logout()"><i class="fas fa-sign-out-alt"></i> Выйти</a>
+            </div>
+        </nav>
+
+        <!-- Приветствие -->
+        <div style="background: linear-gradient(135deg, #4CAF50 0%, #45a049 100%); color: white; padding: 30px; border-radius: 10px; margin-bottom: 30px;">
+            <h2 style="margin-bottom: 10px;">Добро пожаловать, <span id="username">Пользователь</span>!</h2>
+            <p>Здесь вы управляете своими рецептами. Все ваши рецепты автоматически видны всем пользователям на главной странице.</p>
+        </div>
+
+        <!-- Форма создания рецепта -->
+        <div id="createForm" class="form-container" style="max-width: 800px; display: none;">
+            <h2 class="form-title"><i class="fas fa-plus-circle"></i> Создать новый рецепт</h2>
+            <form id="recipeForm">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
+                    <div class="form-group">
+                        <label for="title"><i class="fas fa-heading"></i> Название рецепта *</label>
+                        <input type="text" id="title" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="category"><i class="fas fa-tag"></i> Категория *</label>
+                        <input type="text" id="category" required placeholder="Например: Супы, Десерты, Выпечка">
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
+                    <div class="form-group">
+                        <label for="cooking_time"><i class="fas fa-clock"></i> Время приготовления (мин) *</label>
+                        <input type="number" id="cooking_time" min="1" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="ingredients"><i class="fas fa-carrot"></i> Ингредиенты *</label>
+                        <input type="text" id="ingredients" required placeholder="Через запятую: яйца, мука, сахар">
+                        <small style="color: #666;">Укажите ингредиенты через запятую</small>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="description"><i class="fas fa-align-left"></i> Описание *</label>
+                    <textarea id="description" rows="3" required placeholder="Краткое описание блюда"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="instructions"><i class="fas fa-list-ol"></i> Инструкции приготовления *</label>
+                    <textarea id="instructions" rows="5" required placeholder="Пошаговая инструкция приготовления..."></textarea>
+                </div>
+
+                <div style="display: flex; gap: 10px;">
+                    <button type="submit" class="btn">
+                        <i class="fas fa-save"></i> Сохранить рецепт
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="hideCreateForm()">
+                        <i class="fas fa-times"></i> Отмена
+                    </button>
+                </div>
+            </form>
+            <div id="formError" class="alert alert-error" style="display: none; margin-top: 20px;"></div>
+        </div>
+
+        <!-- Мои рецепты -->
+        <section id="recipesSection">
+            <h2 style="color: white; margin-bottom: 20px;"><i class="fas fa-book"></i> Мои рецепты</h2>
+            <div id="recipes" class="recipe-grid">
+                <!-- Рецепты загружаются через JavaScript -->
+            </div>
+        </section>
+
+        <footer class="footer">
+            <p>© 2024 Рецепты онлайн. Личный кабинет пользователя</p>
+        </footer>
+    </div>
+
+    <!-- Модальное окно редактирования -->
+    <div id="editModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center;">
+        <div style="background: white; padding: 30px; border-radius: 10px; max-width: 600px; width: 90%; max-height: 80vh; overflow-y: auto;">
+            <h2 style="margin-bottom: 20px;"><i class="fas fa-edit"></i> Редактировать рецепт</h2>
+            <form id="editRecipeForm">
+                <input type="hidden" id="editId">
+                <div class="form-group">
+                    <label for="editTitle">Название</label>
+                    <input type="text" id="editTitle" required>
+                </div>
+                <div class="form-group">
+                    <label for="editCategory">Категория</label>
+                    <input type="text" id="editCategory" required>
+                </div>
+                <div class="form-group">
+                    <label for="editIngredients">Ингредиенты</label>
+                    <input type="text" id="editIngredients" required>
+                </div>
+                <div class="form-group">
+                    <label for="editDescription">Описание</label>
+                    <textarea id="editDescription" rows="3" required></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="editInstructions">Инструкции</label>
+                    <textarea id="editInstructions" rows="5" required></textarea>
+                </div>
+                <div style="display: flex; gap: 10px;">
+                    <button type="submit" class="btn">Сохранить</button>
+                    <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Отмена</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Токен и данные пользователя
+        let authToken = localStorage.getItem('token');
+        let currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+
+        // Проверка авторизации
+        if (!authToken) {
+            window.location.href = '/login';
+        }
+
+        // Инициализация
+        document.addEventListener('DOMContentLoaded', () => {
+            if (currentUser.username) {
+                document.getElementById('username').textContent = currentUser.username;
+            }
+            loadMyRecipes();
+        });
+
+        // Загрузка моих рецептов
+        async function loadMyRecipes() {
+            try {
+                const response = await fetch('/api/recipes/', {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                
+                if (response.status === 401) {
+                    logout();
+                    return;
+                }
+                
+                const recipes = await response.json();
+                displayRecipes(recipes);
+            } catch (error) {
+                console.error('Ошибка загрузки рецептов:', error);
+            }
+        }
+
+        // Отображение рецептов
+        function displayRecipes(recipes) {
+            const container = document.getElementById('recipes');
+            container.innerHTML = '';
+            
+            if (recipes.length === 0) {
+                container.innerHTML = `
+                    <div style="grid-column: 1 / -1; text-align: center; padding: 40px; background: white; border-radius: 10px;">
+                        <i class="fas fa-book" style="font-size: 48px; color: #ddd; margin-bottom: 20px;"></i>
+                        <h3>У вас пока нет рецептов</h3>
+                        <p>Создайте свой первый рецепт!</p>
+                        <button class="btn" onclick="showCreateForm()" style="margin-top: 20px;">
+                            <i class="fas fa-plus"></i> Создать рецепт
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+            
+            const colors = [
+                'linear-gradient(45deg, #ff9a9e 0%, #fad0c4 100%)',
+                'linear-gradient(45deg, #a18cd1 0%, #fbc2eb 100%)',
+                'linear-gradient(45deg, #fad0c4 0%, #ffd1ff 100%)',
+                'linear-gradient(45deg, #ffecd2 0%, #fcb69f 100%)'
+            ];
+            
+            recipes.forEach((recipe, index) => {
+                const card = document.createElement('div');
+                card.className = 'recipe-card';
+                card.dataset.id = recipe.id;
+                
+                card.innerHTML = `
+                    <div class="recipe-image" style="background: ${colors[index % colors.length]};">
+                        <i class="fas fa-utensils" style="font-size: 48px;"></i>
+                    </div>
+                    <div class="recipe-content">
+                        <h3 class="recipe-title">${recipe.title}</h3>
+                        <div class="recipe-meta">
+                            <span><i class="fas fa-clock"></i> ${recipe.cooking_time} мин</span>
+                            <span><i class="fas fa-tag"></i> ${recipe.category}</span>
+                            <span><i class="fas fa-globe"></i> Публичный</span>
+                        </div>
+                        <p class="recipe-description">${recipe.description}</p>
+                        <div class="recipe-ingredients">
+                            ${recipe.ingredients.map(ing => 
+                                `<span class="ingredient-tag">${ing}</span>`
+                            ).join('')}
+                        </div>
+                        <div style="display: flex; gap: 10px; margin-top: 15px;">
+                            <button class="btn" onclick="editRecipe(${recipe.id})" style="padding: 8px 15px; font-size: 0.9rem;">
+                                <i class="fas fa-edit"></i> Изменить
+                            </button>
+                            <button class="btn btn-secondary" onclick="deleteRecipe(${recipe.id})" style="padding: 8px 15px; font-size: 0.9rem; background: #f44336;">
+                                <i class="fas fa-trash"></i> Удалить
+                            </button>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // Показать/скрыть форму создания
+        function showCreateForm() {
+            document.getElementById('createForm').style.display = 'block';
+        }
+
+        function hideCreateForm() {
+            document.getElementById('createForm').style.display = 'none';
+            document.getElementById('recipeForm').reset();
+        }
+
+        // Создание рецепта
+        document.getElementById('recipeForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const recipeData = {
+                title: document.getElementById('title').value,
+                category: document.getElementById('category').value,
+                cooking_time: parseInt(document.getElementById('cooking_time').value),
+                ingredients: document.getElementById('ingredients').value.split(',').map(i => i.trim()).filter(i => i),
+                description: document.getElementById('description').value,
+                instructions: document.getElementById('instructions').value
+            };
+
+            try {
+                const response = await fetch('/api/recipes/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
+                    body: JSON.stringify(recipeData)
+                });
+
+                if (response.ok) {
+                    alert('✅ Рецепт успешно создан! Он теперь виден всем пользователям на главной странице.');
+                    hideCreateForm();
+                    loadMyRecipes();
+                } else {
+                    const error = await response.json();
+                    document.getElementById('formError').textContent = error.detail || 'Ошибка создания рецепта';
+                    document.getElementById('formError').style.display = 'block';
+                }
+            } catch (error) {
+                document.getElementById('formError').textContent = 'Ошибка подключения';
+                document.getElementById('formError').style.display = 'block';
+            }
+        });
+
+        // Редактирование рецепта
+        async function editRecipe(id) {
+            try {
+                const response = await fetch(`/api/recipes/${id}`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                
+                const recipe = await response.json();
+                
+                document.getElementById('editId').value = recipe.id;
+                document.getElementById('editTitle').value = recipe.title;
+                document.getElementById('editCategory').value = recipe.category;
+                document.getElementById('editIngredients').value = recipe.ingredients.join(', ');
+                document.getElementById('editDescription').value = recipe.description;
+                document.getElementById('editInstructions').value = recipe.instructions;
+                
+                document.getElementById('editModal').style.display = 'flex';
+            } catch (error) {
+                alert('Ошибка загрузки рецепта');
+            }
+        }
+
+        // Сохранение изменений
+        document.getElementById('editRecipeForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const id = document.getElementById('editId').value;
+            const recipeData = {
+                title: document.getElementById('editTitle').value,
+                category: document.getElementById('editCategory').value,
+                ingredients: document.getElementById('editIngredients').value.split(',').map(i => i.trim()),
+                description: document.getElementById('editDescription').value,
+                instructions: document.getElementById('editInstructions').value
+            };
+
+            try {
+                const response = await fetch(`/api/recipes/${id}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
+                    body: JSON.stringify(recipeData)
+                });
+
+                if (response.ok) {
+                    alert('✅ Рецепт обновлен!');
+                    closeEditModal();
+                    loadMyRecipes();
+                } else {
+                    alert('Ошибка обновления рецепта');
+                }
+            } catch (error) {
+                alert('Ошибка подключения');
+            }
+        });
+
+        function closeEditModal() {
+            document.getElementById('editModal').style.display = 'none';
+        }
+
+        // Удаление рецепта
+        async function deleteRecipe(id) {
+            if (!confirm('Вы уверены, что хотите удалить этот рецепт? Он исчезнет для всех пользователей.')) return;
+            
+            try {
+                const response = await fetch(`/api/recipes/${id}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                if (response.ok) {
+                    alert('✅ Рецепт удален!');
+                    loadMyRecipes();
+                }
+            } catch (error) {
+                alert('Ошибка удаления рецепта');
+            }
+        }
+
+        // Выход
+        function logout() {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            window.location.href = '/';
+        }
+    </script>
+</body>
+</html>

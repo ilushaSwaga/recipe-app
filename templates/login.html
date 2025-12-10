@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вход - Рецепты онлайн</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="container">
+        <nav class="navbar">
+            <div class="logo">
+                <h1><i class="fas fa-utensils"></i> Рецепты онлайн</h1>
+            </div>
+            <div class="nav-links">
+                <a href="/"><i class="fas fa-home"></i> На главную</a>
+            </div>
+        </nav>
+
+        <div class="form-container">
+            <h2 class="form-title"><i class="fas fa-sign-in-alt"></i> Вход в систему</h2>
+            
+            <form id="loginForm">
+                <div class="form-group">
+                    <label for="email">Email</label>
+                    <input type="email" id="email" placeholder="Ваш email" required>
+                </div>
+                
+                <div class="form-group">
+                    <label for="password">Пароль</label>
+                    <input type="password" id="password" placeholder="Ваш пароль" required>
+                </div>
+                
+                <button type="submit" class="btn">
+                    <i class="fas fa-sign-in-alt"></i> Войти
+                </button>
+            </form>
+            
+            <div id="error" class="alert alert-error" style="display: none;"></div>
+            
+            <p style="text-align: center; margin-top: 20px;">
+                Нет аккаунта? <a href="/register">Зарегистрироваться</a>
+            </p>
+            
+            <p style="text-align: center; margin-top: 10px;">
+                <a href="/"><i class="fas fa-arrow-left"></i> На главную</a>
+            </p>
+        </div>
+    </div>
+
+    <script>
+        // Проверка авторизации
+        if (localStorage.getItem('token')) {
+            window.location.href = '/dashboard';
+        }
+        
+        // Обработка формы входа
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            formData.append('email', document.getElementById('email').value);
+            formData.append('password', document.getElementById('password').value);
+            
+            try {
+                const response = await fetch('/api/login', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    localStorage.setItem('token', data.access_token);
+                    localStorage.setItem('user', JSON.stringify({
+                        id: data.user_id,
+                        username: data.username
+                    }));
+                    window.location.href = '/dashboard';
+                } else {
+                    document.getElementById('error').textContent = 'Неверный email или пароль';
+                    document.getElementById('error').style.display = 'block';
+                }
+            } catch (error) {
+                document.getElementById('error').textContent = 'Ошибка подключения';
+                document.getElementById('error').style.display = 'block';
+            }
+        });
+    </script>
+</body>
+</html>
