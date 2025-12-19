@@ -18,6 +18,10 @@
                 <a href="/"><i class="fas fa-home"></i> Главная</a>
                 <a href="/dashboard" class="active"><i class="fas fa-book"></i> Мои рецепты</a>
                 <a href="#" onclick="showCreateForm()"><i class="fas fa-plus"></i> Новый рецепт</a>
+                <!-- Ссылка на админку (будет показываться только админам) -->
+                <a href="/admin" id="adminLink" style="display: none;">
+                    <i class="fas fa-crown"></i> Админка
+                </a>
                 <a href="#" onclick="logout()"><i class="fas fa-sign-out-alt"></i> Выйти</a>
             </div>
         </nav>
@@ -25,7 +29,7 @@
         <!-- Приветствие -->
         <div style="background: linear-gradient(135deg, #4CAF50 0%, #45a049 100%); color: white; padding: 30px; border-radius: 10px; margin-bottom: 30px;">
             <h2 style="margin-bottom: 10px;">Добро пожаловать, <span id="username">Пользователь</span>!</h2>
-            <p>Здесь вы управляете своими рецептами. Все ваши рецепты автоматически видны всем пользователям на главной странице.</p>
+            <p>Здесь вы управляете своими рецептами. Вы можете сделать рецепты публичными (видны всем) или приватными (только для вас).</p>
         </div>
 
         <!-- Форма создания рецепта -->
@@ -53,7 +57,7 @@
                     <div class="form-group">
                         <label for="ingredients"><i class="fas fa-carrot"></i> Ингредиенты *</label>
                         <input type="text" id="ingredients" required placeholder="Через запятую: яйца, мука, сахар">
-                        <small style="color: #666;">Укажите ингредиенты через запятую</small>
+                        <small style="color: #666; display: block;">Укажите ингредиенты через запятую</small>
                     </div>
                 </div>
 
@@ -67,7 +71,23 @@
                     <textarea id="instructions" rows="5" required placeholder="Пошаговая инструкция приготовления..."></textarea>
                 </div>
 
-                <div style="display: flex; gap: 10px;">
+                <!-- Чекбокс публичности -->
+                <div class="form-group" style="margin-top: 15px; padding: 15px; background: #f5f5f5; border-radius: 8px;">
+                    <label style="display: flex; align-items: center; cursor: pointer;">
+                        <input type="checkbox" id="is_public" checked style="margin-right: 10px; width: 18px; height: 18px;">
+                        <div>
+                            <div style="font-weight: bold;">
+                                <i class="fas fa-globe"></i> Сделать рецепт публичным
+                            </div>
+                            <div style="font-size: 0.9rem; color: #666; margin-top: 5px;">
+                                Публичные рецепты видны всем пользователям на главной странице.<br>
+                                Приватные рецепты видны только вам в личном кабинете.
+                            </div>
+                        </div>
+                    </label>
+                </div>
+
+                <div style="display: flex; gap: 10px; margin-top: 20px;">
                     <button type="submit" class="btn">
                         <i class="fas fa-save"></i> Сохранить рецепт
                     </button>
@@ -82,6 +102,20 @@
         <!-- Мои рецепты -->
         <section id="recipesSection">
             <h2 style="color: white; margin-bottom: 20px;"><i class="fas fa-book"></i> Мои рецепты</h2>
+            
+            <!-- Фильтр по публичности -->
+            <div style="margin-bottom: 20px; display: flex; gap: 10px; flex-wrap: wrap;">
+                <button onclick="filterRecipes('all')" class="btn" id="filterAll">
+                    <i class="fas fa-list"></i> Все рецепты
+                </button>
+                <button onclick="filterRecipes('public')" class="btn" id="filterPublic">
+                    <i class="fas fa-globe"></i> Только публичные
+                </button>
+                <button onclick="filterRecipes('private')" class="btn" id="filterPrivate">
+                    <i class="fas fa-lock"></i> Только приватные
+                </button>
+            </div>
+            
             <div id="recipes" class="recipe-grid">
                 <!-- Рецепты загружаются через JavaScript -->
             </div>
@@ -118,8 +152,22 @@
                     <label for="editInstructions">Инструкции</label>
                     <textarea id="editInstructions" rows="5" required></textarea>
                 </div>
-                <div style="display: flex; gap: 10px;">
-                    <button type="submit" class="btn">Сохранить</button>
+                <!-- Чекбокс публичности в редактировании -->
+                <div class="form-group" style="margin-top: 15px; padding: 15px; background: #f5f5f5; border-radius: 8px;">
+                    <label style="display: flex; align-items: center; cursor: pointer;">
+                        <input type="checkbox" id="editIsPublic" style="margin-right: 10px; width: 18px; height: 18px;">
+                        <div>
+                            <div style="font-weight: bold;">
+                                <i class="fas fa-globe"></i> Сделать рецепт публичным
+                            </div>
+                            <div style="font-size: 0.9rem; color: #666; margin-top: 5px;">
+                                Публичные рецепты видны всем пользователям на главной странице.
+                            </div>
+                        </div>
+                    </label>
+                </div>
+                <div style="display: flex; gap: 10px; margin-top: 20px;">
+                    <button type="submit" class="btn">Сохранить изменения</button>
                     <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Отмена</button>
                 </div>
             </form>
@@ -130,10 +178,34 @@
         // Токен и данные пользователя
         let authToken = localStorage.getItem('token');
         let currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+        let currentFilter = 'all'; // 'all', 'public', 'private'
+        let allRecipes = []; // Храним все рецепты для фильтрации
 
         // Проверка авторизации
         if (!authToken) {
             window.location.href = '/login';
+        }
+
+        // Проверка админских прав - ИСПРАВЛЕННАЯ
+        function checkAdminStatus() {
+            try {
+                // Проверяем, есть ли в токене флаг is_admin
+                const token = localStorage.getItem('token');
+                if (!token) return;
+                
+                // Декодируем токен
+                const payload = JSON.parse(atob(token.split('.')[1]));
+                
+                // Если пользователь админ - показываем ссылку
+                if (payload.is_admin === true) {
+                    document.getElementById('adminLink').style.display = 'inline-block';
+                    console.log("✅ Пользователь является администратором");
+                } else {
+                    console.log("❌ Пользователь НЕ администратор");
+                }
+            } catch (error) {
+                console.log('Не удалось проверить статус админа:', error);
+            }
         }
 
         // Инициализация
@@ -141,10 +213,43 @@
             if (currentUser.username) {
                 document.getElementById('username').textContent = currentUser.username;
             }
+            checkAdminStatus();
             loadMyRecipes();
+            setupFilterButtons();
         });
 
-        // Загрузка моих рецептов
+        // Настройка кнопок фильтра
+        function setupFilterButtons() {
+            const buttons = ['all', 'public', 'private'];
+            buttons.forEach(filter => {
+                document.getElementById(`filter${filter.charAt(0).toUpperCase() + filter.slice(1)}`).addEventListener('click', function() {
+                    // Обновляем активную кнопку
+                    document.querySelectorAll('#recipesSection .btn').forEach(btn => {
+                        btn.style.background = '';
+                    });
+                    this.style.background = '#45a049';
+                    
+                    // Применяем фильтр
+                    filterRecipes(filter);
+                });
+            });
+        }
+
+        // Фильтрация рецептов
+        function filterRecipes(filter) {
+            currentFilter = filter;
+            if (filter === 'all') {
+                displayRecipes(allRecipes);
+            } else if (filter === 'public') {
+                const publicRecipes = allRecipes.filter(recipe => recipe.is_public);
+                displayRecipes(publicRecipes);
+            } else if (filter === 'private') {
+                const privateRecipes = allRecipes.filter(recipe => !recipe.is_public);
+                displayRecipes(privateRecipes);
+            }
+        }
+
+        // Загрузка моих рецепты
         async function loadMyRecipes() {
             try {
                 const response = await fetch('/api/recipes/', {
@@ -157,9 +262,15 @@
                 }
                 
                 const recipes = await response.json();
-                displayRecipes(recipes);
+                allRecipes = recipes; // Сохраняем все рецепты
+                filterRecipes(currentFilter);
             } catch (error) {
                 console.error('Ошибка загрузки рецептов:', error);
+                document.getElementById('recipes').innerHTML = `
+                    <div style="grid-column: 1 / -1; text-align: center; padding: 40px; background: white; border-radius: 10px;">
+                        <p>Ошибка загрузки рецептов. Проверьте подключение.</p>
+                    </div>
+                `;
             }
         }
 
@@ -169,10 +280,19 @@
             container.innerHTML = '';
             
             if (recipes.length === 0) {
+                let message = '';
+                if (currentFilter === 'public') {
+                    message = 'У вас нет публичных рецептов';
+                } else if (currentFilter === 'private') {
+                    message = 'У вас нет приватных рецептов';
+                } else {
+                    message = 'У вас пока нет рецептов';
+                }
+                
                 container.innerHTML = `
                     <div style="grid-column: 1 / -1; text-align: center; padding: 40px; background: white; border-radius: 10px;">
                         <i class="fas fa-book" style="font-size: 48px; color: #ddd; margin-bottom: 20px;"></i>
-                        <h3>У вас пока нет рецептов</h3>
+                        <h3>${message}</h3>
                         <p>Создайте свой первый рецепт!</p>
                         <button class="btn" onclick="showCreateForm()" style="margin-top: 20px;">
                             <i class="fas fa-plus"></i> Создать рецепт
@@ -197,25 +317,30 @@
                 card.innerHTML = `
                     <div class="recipe-image" style="background: ${colors[index % colors.length]};">
                         <i class="fas fa-utensils" style="font-size: 48px;"></i>
+                        <div style="position: absolute; top: 10px; right: 10px; background: ${recipe.is_public ? '#4CAF50' : '#FF9800'}; color: white; padding: 5px 10px; border-radius: 15px; font-size: 0.8rem;">
+                            <i class="fas fa-${recipe.is_public ? 'globe' : 'lock'}"></i>
+                            ${recipe.is_public ? 'Публичный' : 'Приватный'}
+                        </div>
                     </div>
                     <div class="recipe-content">
                         <h3 class="recipe-title">${recipe.title}</h3>
                         <div class="recipe-meta">
                             <span><i class="fas fa-clock"></i> ${recipe.cooking_time} мин</span>
                             <span><i class="fas fa-tag"></i> ${recipe.category}</span>
-                            <span><i class="fas fa-globe"></i> Публичный</span>
+                            <span><i class="fas fa-eye"></i> ${recipe.is_public ? 'Все видят' : 'Только вы'}</span>
                         </div>
                         <p class="recipe-description">${recipe.description}</p>
                         <div class="recipe-ingredients">
-                            ${recipe.ingredients.map(ing => 
+                            ${recipe.ingredients.slice(0, 5).map(ing => 
                                 `<span class="ingredient-tag">${ing}</span>`
                             ).join('')}
+                            ${recipe.ingredients.length > 5 ? `<span class="ingredient-tag">+${recipe.ingredients.length - 5}</span>` : ''}
                         </div>
                         <div style="display: flex; gap: 10px; margin-top: 15px;">
-                            <button class="btn" onclick="editRecipe(${recipe.id})" style="padding: 8px 15px; font-size: 0.9rem;">
+                            <button class="btn" onclick="editRecipe(${recipe.id})" style="padding: 8px 15px; font-size: 0.9rem; flex: 1;">
                                 <i class="fas fa-edit"></i> Изменить
                             </button>
-                            <button class="btn btn-secondary" onclick="deleteRecipe(${recipe.id})" style="padding: 8px 15px; font-size: 0.9rem; background: #f44336;">
+                            <button class="btn btn-secondary" onclick="deleteRecipe(${recipe.id})" style="padding: 8px 15px; font-size: 0.9rem; background: #f44336; flex: 1;">
                                 <i class="fas fa-trash"></i> Удалить
                             </button>
                         </div>
@@ -228,11 +353,13 @@
         // Показать/скрыть форму создания
         function showCreateForm() {
             document.getElementById('createForm').style.display = 'block';
+            document.getElementById('is_public').checked = true; // По умолчанию публичный
         }
 
         function hideCreateForm() {
             document.getElementById('createForm').style.display = 'none';
             document.getElementById('recipeForm').reset();
+            document.getElementById('formError').style.display = 'none';
         }
 
         // Создание рецепта
@@ -245,8 +372,16 @@
                 cooking_time: parseInt(document.getElementById('cooking_time').value),
                 ingredients: document.getElementById('ingredients').value.split(',').map(i => i.trim()).filter(i => i),
                 description: document.getElementById('description').value,
-                instructions: document.getElementById('instructions').value
+                instructions: document.getElementById('instructions').value,
+                is_public: document.getElementById('is_public').checked
             };
+
+            // Валидация
+            if (recipeData.ingredients.length === 0) {
+                document.getElementById('formError').textContent = 'Добавьте хотя бы один ингредиент';
+                document.getElementById('formError').style.display = 'block';
+                return;
+            }
 
             try {
                 const response = await fetch('/api/recipes/', {
@@ -259,7 +394,9 @@
                 });
 
                 if (response.ok) {
-                    alert('✅ Рецепт успешно создан! Он теперь виден всем пользователям на главной странице.');
+                    const newRecipe = await response.json();
+                    const status = newRecipe.is_public ? 'публичным' : 'приватным';
+                    alert(`✅ Рецепт успешно создан как ${status}!`);
                     hideCreateForm();
                     loadMyRecipes();
                 } else {
@@ -268,7 +405,7 @@
                     document.getElementById('formError').style.display = 'block';
                 }
             } catch (error) {
-                document.getElementById('formError').textContent = 'Ошибка подключения';
+                document.getElementById('formError').textContent = 'Ошибка подключения к серверу';
                 document.getElementById('formError').style.display = 'block';
             }
         });
@@ -288,6 +425,7 @@
                 document.getElementById('editIngredients').value = recipe.ingredients.join(', ');
                 document.getElementById('editDescription').value = recipe.description;
                 document.getElementById('editInstructions').value = recipe.instructions;
+                document.getElementById('editIsPublic').checked = recipe.is_public;
                 
                 document.getElementById('editModal').style.display = 'flex';
             } catch (error) {
@@ -303,10 +441,17 @@
             const recipeData = {
                 title: document.getElementById('editTitle').value,
                 category: document.getElementById('editCategory').value,
-                ingredients: document.getElementById('editIngredients').value.split(',').map(i => i.trim()),
+                ingredients: document.getElementById('editIngredients').value.split(',').map(i => i.trim()).filter(i => i),
                 description: document.getElementById('editDescription').value,
-                instructions: document.getElementById('editInstructions').value
+                instructions: document.getElementById('editInstructions').value,
+                is_public: document.getElementById('editIsPublic').checked
             };
+
+            // Валидация
+            if (recipeData.ingredients.length === 0) {
+                alert('Добавьте хотя бы один ингредиент');
+                return;
+            }
 
             try {
                 const response = await fetch(`/api/recipes/${id}`, {
@@ -319,7 +464,9 @@
                 });
 
                 if (response.ok) {
-                    alert('✅ Рецепт обновлен!');
+                    const updatedRecipe = await response.json();
+                    const status = updatedRecipe.is_public ? 'публичным' : 'приватным';
+                    alert(`✅ Рецепт обновлен и теперь ${status}!`);
                     closeEditModal();
                     loadMyRecipes();
                 } else {
@@ -336,7 +483,15 @@
 
         // Удаление рецепта
         async function deleteRecipe(id) {
-            if (!confirm('Вы уверены, что хотите удалить этот рецепт? Он исчезнет для всех пользователей.')) return;
+            // Находим рецепт в списке
+            const recipe = allRecipes.find(r => r.id === id);
+            if (!recipe) return;
+            
+            const message = recipe.is_public 
+                ? 'Вы уверены, что хотите удалить этот публичный рецепт? Он исчезнет для всех пользователей.' 
+                : 'Вы уверены, что хотите удалить этот приватный рецепт?';
+            
+            if (!confirm(message)) return;
             
             try {
                 const response = await fetch(`/api/recipes/${id}`, {

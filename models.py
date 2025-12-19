@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, ForeignKey, Table
+from sqlalchemy import Column, Integer, String, Text, ForeignKey, Table, Boolean
 from sqlalchemy.orm import relationship
 from database import Base
 
@@ -17,6 +17,7 @@ class User(Base):
     username = Column(String, unique=True, index=True)
     email = Column(String, unique=True, index=True)
     hashed_password = Column(String)
+    is_admin = Column(Boolean, default=False)  # НОВОЕ: флаг админа
     
     recipes = relationship("Recipe", back_populates="owner")
 
@@ -30,7 +31,7 @@ class Recipe(Base):
     cooking_time = Column(Integer)  # в минутах
     category = Column(String)
     owner_id = Column(Integer, ForeignKey("users.id"))
-    # УБРАЛИ: is_public = Column(Boolean, default=False)  # Все рецепты публичные
+    is_public = Column(Boolean, default=True)  # НОВОЕ: публичный или приватный
     
     owner = relationship("User", back_populates="recipes")
     ingredients = relationship("Ingredient", secondary=recipe_ingredient, back_populates="recipes")

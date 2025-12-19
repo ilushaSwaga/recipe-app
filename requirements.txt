@@ -1,11 +1,12 @@
 fastapi==0.104.1
 uvicorn[standard]==0.24.0
 sqlalchemy==2.0.45
-python-jose==3.3.0
+python-jose[cryptography]==3.3.0
 cryptography==42.0.8
-passlib==1.7.4
-bcrypt==4.1.3
+passlib[bcrypt]==1.7.4
 python-multipart==0.0.6
 jinja2==3.1.2
 aiofiles==23.2.1
 email-validator==2.3.0
+# PostgreSQL для продакшена (Render установит автоматически)
+psycopg2-binary>=2.9.9; platform_system != "Darwin"

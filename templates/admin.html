@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Админ-панель - Рецепты онлайн</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="container">
+        <!-- Навигация -->
+        <nav class="navbar">
+            <div class="logo">
+                <h1><i class="fas fa-crown"></i> Админ-панель</h1>
+            </div>
+            <div class="nav-links">
+                <a href="/"><i class="fas fa-home"></i> Главная</a>
+                <a href="/dashboard"><i class="fas fa-user-circle"></i> Личный кабинет</a>
+                <a href="/admin" class="active"><i class="fas fa-cog"></i> Админка</a>
+                <a href="#" onclick="logout()"><i class="fas fa-sign-out-alt"></i> Выйти</a>
+            </div>
+        </nav>
+
+        <!-- Приветствие -->
+        <div style="background: linear-gradient(135deg, #9C27B0 0%, #673AB7 100%); color: white; padding: 30px; border-radius: 10px; margin-bottom: 30px;">
+            <h2 style="margin-bottom: 10px;"><i class="fas fa-shield-alt"></i> Административная панель</h2>
+            <p>Здесь вы можете управлять пользователями и рецептами. Будьте осторожны с удалением!</p>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px;">
+            <!-- Левая колонка: Пользователи -->
+            <section>
+                <h2 style="color: white; margin-bottom: 20px;"><i class="fas fa-users"></i> Пользователи</h2>
+                <div id="usersList" style="background: white; border-radius: 10px; padding: 20px; max-height: 500px; overflow-y: auto;">
+                    <!-- Список пользователей загружается через JS -->
+                </div>
+            </section>
+
+            <!-- Правая колонка: Рецепты -->
+            <section>
+                <h2 style="color: white; margin-bottom: 20px;"><i class="fas fa-book"></i> Все рецепты</h2>
+                <div id="recipesList" style="background: white; border-radius: 10px; padding: 20px; max-height: 500px; overflow-y: auto;">
+                    <!-- Список рецептов загружается через JS -->
+                </div>
+            </section>
+        </div>
+
+        <footer class="footer">
+            <p>© 2024 Рецепты онлайн. Административная панель</p>
+            <p style="margin-top: 10px; font-size: 0.9rem;">
+                <i class="fas fa-exclamation-triangle"></i> Только для администраторов
+            </p>
+        </footer>
+    </div>
+
+    <script>
+        // Токен и данные пользователя
+        let authToken = localStorage.getItem('token');
+        let currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+
+        // Проверка админских прав
+        async function checkAdmin() {
+            if (!authToken) {
+                window.location.href = '/login';
+                return false;
+            }
+
+            // Проверяем, админ ли пользователь
+            const tokenPayload = JSON.parse(atob(authToken.split('.')[1]));
+            if (!tokenPayload.is_admin) {
+                alert('У вас нет прав администратора!');
+                window.location.href = '/dashboard';
+                return false;
+            }
+            return true;
+        }
+
+        // Загрузка пользователей
+        async function loadUsers() {
+            try {
+                const response = await fetch('/api/admin/users', {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                
+                if (response.status === 403) {
+                    alert('Нет прав администратора!');
+                    window.location.href = '/dashboard';
+                    return;
+                }
+                
+                const users = await response.json();
+                displayUsers(users);
+            } catch (error) {
+                console.error('Ошибка загрузки пользователей:', error);
+            }
+        }
+
+        // Отображение пользователей
+        function displayUsers(users) {
+            const container = document.getElementById('usersList');
+            container.innerHTML = '';
+            
+            users.forEach(user => {
+                const userDiv = document.createElement('div');
+                userDiv.className = 'user-item';
+                userDiv.style.cssText = `
+                    padding: 15px;
+                    margin-bottom: 10px;
+                    border: 1px solid #ddd;
+                    border-radius: 8px;
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    background: ${user.is_admin ? '#f0f8ff' : 'white'};
+                `;
+                
+                userDiv.innerHTML = `
+                    <div>
+                        <strong>${user.username}</strong>
+                        <div style="font-size: 0.9rem; color: #666;">
+                            ${user.email}
+                            ${user.is_admin ? '<span style="color: #9C27B0; margin-left: 10px;"><i class="fas fa-crown"></i> Админ</span>' : ''}
+                        </div>
+                        <div style="font-size: 0.8rem; color: #888;">
+                            ID: ${user.id}
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 10px;">
+                        ${!user.is_admin ? `
+                            <button onclick="makeAdmin(${user.id})" class="btn" style="padding: 5px 10px; font-size: 0.8rem;">
+                                <i class="fas fa-crown"></i> Сделать админом
+                            </button>
+                        ` : ''}
+                        ${user.id !== currentUser.id ? `
+                            <button onclick="deleteUser(${user.id}, '${user.username}')" class="btn btn-secondary" style="padding: 5px 10px; font-size: 0.8rem; background: #f44336;">
+                                <i class="fas fa-trash"></i> Удалить
+                            </button>
+                        ` : ''}
+                    </div>
+                `;
+                container.appendChild(userDiv);
+            });
+        }
+
+        // Загрузка всех рецептов
+        async function loadAllRecipes() {
+            try {
+                const response = await fetch('/api/public/recipes/?limit=50');
+                const recipes = await response.json();
+                displayRecipes(recipes);
+            } catch (error) {
+                console.error('Ошибка загрузки рецептов:', error);
+            }
+        }
+
+        // Отображение рецептов
+        function displayRecipes(recipes) {
+            const container = document.getElementById('recipesList');
+            container.innerHTML = '';
+            
+            if (recipes.length === 0) {
+                container.innerHTML = '<p style="text-align: center; color: #666;">Рецептов нет</p>';
+                return;
+            }
+            
+            recipes.forEach(recipe => {
+                const recipeDiv = document.createElement('div');
+                recipeDiv.className = 'recipe-item';
+                recipeDiv.style.cssText = `
+                    padding: 15px;
+                    margin-bottom: 10px;
+                    border: 1px solid #ddd;
+                    border-radius: 8px;
+                `;
+                
+                recipeDiv.innerHTML = `
+                    <div style="display: flex; justify-content: space-between; align-items: start;">
+                        <div style="flex: 1;">
+                            <strong>${recipe.title}</strong>
+                            <div style="font-size: 0.9rem; color: #666;">
+                                Автор: ${recipe.owner.username} (${recipe.owner.email})
+                            </div>
+                            <div style="font-size: 0.8rem; color: #888; margin-top: 5px;">
+                                <span><i class="fas fa-tag"></i> ${recipe.category}</span> | 
+                                <span><i class="fas fa-clock"></i> ${recipe.cooking_time} мин</span> | 
+                                <span><i class="fas fa-globe"></i> ${recipe.is_public ? 'Публичный' : 'Приватный'}</span>
+                            </div>
+                            <div style="margin-top: 10px;">
+                                ${recipe.ingredients.slice(0, 3).map(ing => 
+                                    `<span style="background: #e0e0e0; padding: 2px 8px; border-radius: 12px; font-size: 0.8rem; margin-right: 5px;">${ing}</span>`
+                                ).join('')}
+                                ${recipe.ingredients.length > 3 ? '...' : ''}
+                            </div>
+                        </div>
+                        <button onclick="deleteRecipeAdmin(${recipe.id}, '${recipe.title}')" class="btn btn-secondary" style="padding: 5px 10px; font-size: 0.8rem; background: #f44336; margin-left: 10px;">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                `;
+                container.appendChild(recipeDiv);
+            });
+        }
+
+        // Админские функции
+        async function makeAdmin(userId) {
+            if (!confirm('Назначить этого пользователя администратором?')) return;
+            
+            try {
+                const response = await fetch(`/api/admin/users/${userId}/make-admin`, {
+                    method: 'PUT',
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                
+                if (response.ok) {
+                    alert('Пользователь назначен администратором!');
+                    loadUsers();
+                }
+            } catch (error) {
+                alert('Ошибка назначения администратора');
+            }
+        }
+
+        async function deleteUser(userId, username) {
+            if (!confirm(`ВНИМАНИЕ! Вы удалите пользователя "${username}" и ВСЕ его рецепты. Продолжить?`)) return;
+            
+            try {
+                const response = await fetch(`/api/admin/users/${userId}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                
+                if (response.ok) {
+                    alert('Пользователь и все его рецепты удалены!');
+                    loadUsers();
+                    loadAllRecipes();
+                }
+            } catch (error) {
+                alert('Ошибка удаления пользователя');
+            }
+        }
+
+        async function deleteRecipeAdmin(recipeId, title) {
+            if (!confirm(`Удалить рецепт "${title}"?`)) return;
+            
+            try {
+                const response = await fetch(`/api/admin/recipes/${recipeId}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                
+                if (response.ok) {
+                    alert('Рецепт удален!');
+                    loadAllRecipes();
+                }
+            } catch (error) {
+                alert('Ошибка удаления рецепта');
+            }
+        }
+
+        // Выход
+        function logout() {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            window.location.href = '/';
+        }
+
+        // Инициализация
+        document.addEventListener('DOMContentLoaded', async () => {
+            const isAdmin = await checkAdmin();
+            if (isAdmin) {
+                loadUsers();
+                loadAllRecipes();
+            }
+        });
+    </script>
+</body>
+</html>

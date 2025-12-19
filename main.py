@@ -1,5 +1,5 @@
 from fastapi import FastAPI, Depends, HTTPException, status, Request, Form
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
@@ -7,6 +7,12 @@ from typing import List, Optional
 import models, schemas, auth
 from database import SessionLocal, engine, get_db
 from jose import jwt
+import os
+
+# Инициализация базы данных при запуске
+if os.environ.get("CREATE_ADMIN", "false").lower() == "true":
+    from init_db import init_database
+    init_database()
 
 # Создаем таблицы
 models.Base.metadata.create_all(bind=engine)
@@ -49,6 +55,11 @@ async def register_page(request: Request):
 async def dashboard_page(request: Request):
     return templates.TemplateResponse("dashboard.html", {"request": request})
 
+# НОВАЯ СТРАНИЦА: Админ-панель
+@app.get("/admin", response_class=HTMLResponse)
+async def admin_page(request: Request):
+    return templates.TemplateResponse("admin.html", {"request": request})
+
 # API эндпоинты
 @app.post("/api/register", response_model=schemas.User)
 def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
@@ -62,7 +73,8 @@ def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
     db_user = models.User(
         username=user.username,
         email=user.email,
-        hashed_password=hashed_password
+        hashed_password=hashed_password,
+        is_admin=False  # По умолчанию не админ
     )
     db.add(db_user)
     db.commit()
@@ -77,8 +89,23 @@ def login(email: str = Form(...), password: str = Form(...), db: Session = Depen
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
         )
-    access_token = auth.create_access_token(data={"sub": user.email})
-    return {"access_token": access_token, "token_type": "bearer", "user_id": user.id, "username": user.username}
+    
+    # ИСПРАВЛЕНИЕ: добавляем is_admin в данные токена!
+    access_token = auth.create_access_token(
+        data={
+            "sub": user.email,
+            "is_admin": user.is_admin  # КЛЮЧЕВОЕ ИЗМЕНЕНИЕ!
+        }
+    )
+    
+    # И также возвращаем is_admin в ответе
+    return {
+        "access_token": access_token, 
+        "token_type": "bearer", 
+        "user_id": user.id, 
+        "username": user.username,
+        "is_admin": user.is_admin  # И здесь тоже!
+    }
 
 # Рецепты - CRUD операции
 @app.post("/api/recipes/", response_model=schemas.Recipe, status_code=201)
@@ -94,6 +121,7 @@ def create_recipe(
         instructions=recipe.instructions,
         cooking_time=recipe.cooking_time,
         category=recipe.category,
+        is_public=recipe.is_public,  # Учитываем настройку публичности
         owner_id=current_user.id
     )
     db.add(db_recipe)
@@ -123,6 +151,7 @@ def create_recipe(
         "instructions": db_recipe.instructions,
         "cooking_time": db_recipe.cooking_time,
         "category": db_recipe.category,
+        "is_public": db_recipe.is_public,
         "owner_id": db_recipe.owner_id,
         "owner": {
             "id": current_user.id,
@@ -165,6 +194,7 @@ def read_recipes(
             "instructions": recipe.instructions,
             "cooking_time": recipe.cooking_time,
             "category": recipe.category,
+            "is_public": recipe.is_public,
             "owner_id": recipe.owner_id,
             "owner": {
                 "id": recipe.owner.id,
@@ -199,6 +229,7 @@ def read_recipe(
         "instructions": recipe.instructions,
         "cooking_time": recipe.cooking_time,
         "category": recipe.category,
+        "is_public": recipe.is_public,
         "owner_id": recipe.owner_id,
         "owner": {
             "id": recipe.owner.id,
@@ -256,6 +287,7 @@ def update_recipe(
         "instructions": db_recipe.instructions,
         "cooking_time": db_recipe.cooking_time,
         "category": db_recipe.category,
+        "is_public": db_recipe.is_public,
         "owner_id": db_recipe.owner_id,
         "owner": {
             "id": db_recipe.owner.id,
@@ -284,7 +316,7 @@ def delete_recipe(
     db.commit()
     return {"message": "Recipe deleted successfully"}
 
-# Публичные рецепты (ВСЕ рецепты - без фильтра по owner_id)
+# Публичные рецепты (ТОЛЬКО публичные рецепты)
 @app.get("/api/public/recipes/", response_model=List[schemas.Recipe])
 def get_all_public_recipes(
     category: Optional[str] = None,
@@ -292,8 +324,8 @@ def get_all_public_recipes(
     limit: int = 100,
     db: Session = Depends(get_db)
 ):
-    """ВСЕ рецепты (публичные для всех)"""
-    query = db.query(models.Recipe)  # УБРАЛИ фильтр по owner_id
+    """ТОЛЬКО публичные рецепты (для главной страницы)"""
+    query = db.query(models.Recipe).filter(models.Recipe.is_public == True)
     
     if category:
         query = query.filter(models.Recipe.category == category)
@@ -316,6 +348,7 @@ def get_all_public_recipes(
             "instructions": recipe.instructions,
             "cooking_time": recipe.cooking_time,
             "category": recipe.category,
+            "is_public": recipe.is_public,
             "owner_id": recipe.owner_id,
             "owner": {
                 "id": recipe.owner.id,
@@ -326,6 +359,73 @@ def get_all_public_recipes(
         })
     
     return result
+
+# НОВЫЕ ЭНДПОИНТЫ: Админские функции
+
+@app.get("/api/admin/users", response_model=List[schemas.User])
+def get_all_users(
+    db: Session = Depends(get_db),
+    current_admin: models.User = Depends(auth.get_current_admin)
+):
+    """Получить всех пользователей (только для админа)"""
+    users = db.query(models.User).all()
+    return users
+
+@app.delete("/api/admin/users/{user_id}")
+def delete_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_admin: models.User = Depends(auth.get_current_admin)
+):
+    """Удалить пользователя и все его рецепты (только для админа)"""
+    # Нельзя удалить себя
+    if user_id == current_admin.id:
+        raise HTTPException(status_code=400, detail="Cannot delete yourself")
+    
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Удаляем все рецепты пользователя
+    db.query(models.Recipe).filter(models.Recipe.owner_id == user_id).delete()
+    
+    # Удаляем пользователя
+    db.delete(user)
+    db.commit()
+    
+    return {"message": f"User {user.username} and all their recipes deleted successfully"}
+
+@app.delete("/api/admin/recipes/{recipe_id}")
+def admin_delete_recipe(
+    recipe_id: int,
+    db: Session = Depends(get_db),
+    current_admin: models.User = Depends(auth.get_current_admin)
+):
+    """Удалить любой рецепт (только для админа)"""
+    recipe = db.query(models.Recipe).filter(models.Recipe.id == recipe_id).first()
+    if not recipe:
+        raise HTTPException(status_code=404, detail="Recipe not found")
+    
+    db.delete(recipe)
+    db.commit()
+    
+    return {"message": f"Recipe '{recipe.title}' deleted by admin"}
+
+@app.put("/api/admin/users/{user_id}/make-admin")
+def make_user_admin(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_admin: models.User = Depends(auth.get_current_admin)
+):
+    """Назначить пользователя админом (только для админа)"""
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    user.is_admin = True
+    db.commit()
+    
+    return {"message": f"User {user.username} is now an admin"}
 
 # Категории и ингредиенты
 @app.get("/api/categories/")

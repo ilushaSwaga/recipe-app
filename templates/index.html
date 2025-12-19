@@ -16,28 +16,56 @@
             </div>
             <div class="nav-links">
                 <a href="/" class="active"><i class="fas fa-home"></i> Главная</a>
-                <a href="/login"><i class="fas fa-sign-in-alt"></i> Войти</a>
-                <a href="/register"><i class="fas fa-user-plus"></i> Регистрация</a>
+                <!-- Динамическое меню -->
+                <div id="authLinks" style="display: inline;">
+                    <!-- Будет заполнено через JavaScript -->
+                </div>
             </div>
         </nav>
 
         <!-- Поиск рецептов -->
         <section class="search-section">
-            <h2 class="search-title"><i class="fas fa-search"></i> Поиск рецептов</h2>
+            <h2 class="search-title"><i class="fas fa-search"></i> Поиск публичных рецептов</h2>
             <form id="searchForm" class="search-form">
                 <input type="text" id="category" class="search-input" placeholder="Категория (например, Супы, Десерты)">
                 <input type="text" id="ingredient" class="search-input" placeholder="Ингредиент (например, курица, картофель)">
                 <button type="submit" class="btn btn-secondary">
                     <i class="fas fa-search"></i> Найти
                 </button>
+                <button type="button" onclick="clearSearch()" class="btn" style="margin-left: 10px;">
+                    <i class="fas fa-times"></i> Сбросить
+                </button>
             </form>
+            <p style="text-align: center; color: white; margin-top: 10px; font-size: 0.9rem;">
+                <i class="fas fa-info-circle"></i> Здесь отображаются только публичные рецепты
+            </p>
         </section>
 
-        <!-- Все рецепты сообщества -->
+        <!-- Все публичные рецепты -->
         <section id="allRecipesSection">
-            <h2 style="color: white; margin-bottom: 20px;"><i class="fas fa-book"></i> Все рецепты сообщества</h2>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h2 style="color: white;"><i class="fas fa-book"></i> Публичные рецепты сообщества</h2>
+                <div style="color: white; font-size: 0.9rem;">
+                    <span id="recipeCount">0</span> рецептов
+                </div>
+            </div>
             <div id="allRecipes" class="recipe-grid">
                 <!-- Рецепты загружаются через JavaScript -->
+            </div>
+            
+            <!-- Сообщение, если нет рецептов -->
+            <div id="noRecipesMessage" style="display: none; text-align: center; padding: 40px; background: white; border-radius: 10px; margin-top: 20px;">
+                <i class="fas fa-search" style="font-size: 48px; color: #ddd; margin-bottom: 20px;"></i>
+                <h3>Публичные рецепты не найдены</h3>
+                <p>Будьте первым, кто поделится рецептом!</p>
+                <div style="margin-top: 20px;">
+                    <a href="/register" class="btn" style="margin-right: 10px;">
+                        <i class="fas fa-user-plus"></i> Зарегистрироваться
+                    </a>
+                    <a href="/login" class="btn">
+                        <i class="fas fa-sign-in-alt"></i> Войти
+                    </a>
+                </div>
             </div>
         </section>
 
@@ -45,21 +73,25 @@
         <section style="background: white; padding: 30px; border-radius: 10px; margin-top: 30px;">
             <h2><i class="fas fa-info-circle"></i> О сервисе</h2>
             <p style="margin-top: 15px; line-height: 1.6;">
-                Добро пожаловать в сервис управления рецептами! Здесь вы можете находить рецепты от всех пользователей, 
+                Добро пожаловать в сервис управления рецептами! Здесь вы можете находить публичные рецепты от всех пользователей, 
                 создавать свои собственные и делиться ими со всем сообществом. Регистрируйтесь, чтобы получить доступ 
                 ко всем возможностям!
             </p>
             <div style="margin-top: 20px; display: flex; gap: 20px; flex-wrap: wrap;">
                 <div style="flex: 1; min-width: 200px;">
                     <h4><i class="fas fa-users" style="color: #4CAF50;"></i> Сообщество</h4>
-                    <p>Все рецепты публичные и доступны всем пользователям</p>
+                    <p>Только публичные рецепты доступны всем пользователям</p>
                 </div>
                 <div style="flex: 1; min-width: 200px;">
                     <h4><i class="fas fa-search" style="color: #2196F3;"></i> Поиск</h4>
                     <p>Ищите рецепты по ингредиентам и категориям</p>
                 </div>
                 <div style="flex: 1; min-width: 200px;">
-                    <h4><i class="fas fa-plus-circle" style="color: #FF9800;"></i> Создание</h4>
+                    <h4><i class="fas fa-lock" style="color: #FF9800;"></i> Конфиденциальность</h4>
+                    <p>Создавайте приватные рецепты, видимые только вам</p>
+                </div>
+                <div style="flex: 1; min-width: 200px;">
+                    <h4><i class="fas fa-plus-circle" style="color: #9C27B0;"></i> Создание</h4>
                     <p>Добавляйте свои рецепты и делитесь ими</p>
                 </div>
             </div>
@@ -74,12 +106,55 @@
     </div>
 
     <script>
-        // Загрузка всех рецептов
+        // Проверка авторизации и обновление навигации - ИСПРАВЛЕННАЯ
+        function updateNavigation() {
+            const token = localStorage.getItem('token');
+            const authLinks = document.getElementById('authLinks');
+            
+            if (token) {
+                try {
+                    // Декодируем токен
+                    const payload = JSON.parse(atob(token.split('.')[1]));
+                    const isAdmin = payload.is_admin === true;
+                    
+                    // Создаем меню для авторизованного пользователя
+                    let menuHTML = `
+                        <a href="/dashboard"><i class="fas fa-user-circle"></i> Личный кабинет</a>
+                    `;
+                    
+                    // Добавляем админку только если пользователь админ
+                    if (isAdmin) {
+                        menuHTML += `<a href="/admin"><i class="fas fa-crown"></i> Админка</a>`;
+                    }
+                    
+                    menuHTML += `<a href="#" onclick="logout()"><i class="fas fa-sign-out-alt"></i> Выйти</a>`;
+                    
+                    authLinks.innerHTML = menuHTML;
+                    
+                } catch (error) {
+                    console.error('Ошибка декодирования токена:', error);
+                    // Если ошибка, показываем обычное меню
+                    authLinks.innerHTML = `
+                        <a href="/dashboard"><i class="fas fa-user-circle"></i> Личный кабинет</a>
+                        <a href="#" onclick="logout()"><i class="fas fa-sign-out-alt"></i> Выйти</a>
+                    `;
+                }
+            } else {
+                // Меню для неавторизованных
+                authLinks.innerHTML = `
+                    <a href="/login"><i class="fas fa-sign-in-alt"></i> Войти</a>
+                    <a href="/register"><i class="fas fa-user-plus"></i> Регистрация</a>
+                `;
+            }
+        }
+
+        // Загрузка публичных рецептов
         async function loadAllRecipes() {
             try {
                 const response = await fetch('/api/public/recipes/?limit=20');
                 const recipes = await response.json();
                 displayRecipes(recipes);
+                updateRecipeCount(recipes.length);
             } catch (error) {
                 console.error('Ошибка загрузки рецептов:', error);
                 document.getElementById('allRecipes').innerHTML = `
@@ -87,6 +162,17 @@
                         <p>Ошибка загрузки рецептов. Попробуйте обновить страницу.</p>
                     </div>
                 `;
+                updateRecipeCount(0);
+            }
+        }
+
+        // Обновление счетчика рецептов
+        function updateRecipeCount(count) {
+            document.getElementById('recipeCount').textContent = count;
+            if (count === 0) {
+                document.getElementById('noRecipesMessage').style.display = 'block';
+            } else {
+                document.getElementById('noRecipesMessage').style.display = 'none';
             }
         }
 
@@ -96,13 +182,7 @@
             container.innerHTML = '';
             
             if (recipes.length === 0) {
-                container.innerHTML = `
-                    <div style="grid-column: 1 / -1; text-align: center; padding: 40px; background: white; border-radius: 10px;">
-                        <i class="fas fa-search" style="font-size: 48px; color: #ddd; margin-bottom: 20px;"></i>
-                        <h3>Рецепты не найдены</h3>
-                        <p>Попробуйте изменить параметры поиска</p>
-                    </div>
-                `;
+                updateRecipeCount(0);
                 return;
             }
             
@@ -117,9 +197,18 @@
                 const card = document.createElement('div');
                 card.className = 'recipe-card';
                 
+                // Определяем иконку публичности
+                const privacyIcon = recipe.is_public ? 'fa-globe' : 'fa-lock';
+                const privacyText = recipe.is_public ? 'Публичный' : 'Приватный';
+                const privacyColor = recipe.is_public ? '#4CAF50' : '#FF9800';
+                
                 card.innerHTML = `
                     <div class="recipe-image" style="background: ${colors[index % colors.length]};">
                         <i class="fas fa-utensils" style="font-size: 48px;"></i>
+                        <div style="position: absolute; top: 10px; right: 10px; background: ${privacyColor}; color: white; padding: 5px 10px; border-radius: 15px; font-size: 0.8rem;">
+                            <i class="fas ${privacyIcon}"></i>
+                            ${privacyText}
+                        </div>
                     </div>
                     <div class="recipe-content">
                         <h3 class="recipe-title">${recipe.title}</h3>
@@ -128,16 +217,22 @@
                             <span><i class="fas fa-tag"></i> ${recipe.category}</span>
                             <span><i class="fas fa-user"></i> ${recipe.owner.username}</span>
                         </div>
-                        <p class="recipe-description">${recipe.description.substring(0, 100)}...</p>
+                        <p class="recipe-description">${recipe.description.substring(0, 100)}${recipe.description.length > 100 ? '...' : ''}</p>
                         <div class="recipe-ingredients">
-                            ${recipe.ingredients.map(ing => 
+                            ${recipe.ingredients.slice(0, 5).map(ing => 
                                 `<span class="ingredient-tag">${ing}</span>`
                             ).join('')}
+                            ${recipe.ingredients.length > 5 ? `<span class="ingredient-tag">+${recipe.ingredients.length - 5}</span>` : ''}
+                        </div>
+                        <div style="margin-top: 15px; font-size: 0.9rem; color: #666;">
+                            <i class="fas fa-eye"></i> ${recipe.is_public ? 'Виден всем' : 'Только автору'}
                         </div>
                     </div>
                 `;
                 container.appendChild(card);
             });
+            
+            updateRecipeCount(recipes.length);
         }
 
         // Поиск рецептов
@@ -148,42 +243,66 @@
             
             let url = '/api/public/recipes/?';
             if (category) url += `category=${encodeURIComponent(category)}&`;
-            if (ingredient) url += `ingredient=${encodeURIComponent(ingredient)}`;
+            if (ingredient) url += `ingredient=${encodeURIComponent(ingredient)}&`;
+            url += 'limit=50';
             
             try {
                 const response = await fetch(url);
                 const recipes = await response.json();
                 displayRecipes(recipes);
+                
+                // Показываем результаты поиска
+                if (category || ingredient) {
+                    const searchInfo = document.createElement('div');
+                    searchInfo.style.cssText = 'grid-column: 1 / -1; background: #e3f2fd; padding: 15px; border-radius: 10px; margin-bottom: 20px;';
+                    searchInfo.innerHTML = `
+                        <strong>Результаты поиска:</strong>
+                        ${category ? ` Категория: "${category}"` : ''}
+                        ${ingredient ? ` Ингредиент: "${ingredient}"` : ''}
+                        <button onclick="clearSearch()" style="margin-left: 10px; padding: 5px 10px; background: none; border: none; color: #2196F3; cursor: pointer;">
+                            <i class="fas fa-times"></i> Очистить
+                        </button>
+                    `;
+                    document.getElementById('allRecipes').prepend(searchInfo);
+                }
             } catch (error) {
                 console.error('Ошибка поиска:', error);
             }
         });
 
-        // Проверка авторизации
-        function checkAuth() {
-            const token = localStorage.getItem('token');
-            if (token) {
-                // Обновляем навигацию для авторизованных
-                const nav = document.querySelector('.nav-links');
-                nav.innerHTML = `
-                    <a href="/" class="active"><i class="fas fa-home"></i> Главная</a>
-                    <a href="/dashboard"><i class="fas fa-user-circle"></i> Личный кабинет</a>
-                    <a href="#" onclick="logout()"><i class="fas fa-sign-out-alt"></i> Выйти</a>
-                `;
-            }
+        // Очистка поиска
+        function clearSearch() {
+            document.getElementById('category').value = '';
+            document.getElementById('ingredient').value = '';
+            loadAllRecipes();
         }
 
         // Выход
         function logout() {
             localStorage.removeItem('token');
             localStorage.removeItem('user');
-            window.location.href = '/';
+            updateNavigation();
+            loadAllRecipes(); // Перезагружаем рецепты
         }
 
         // Загружаем при загрузке страницы
         document.addEventListener('DOMContentLoaded', () => {
-            checkAuth();
+            updateNavigation();
             loadAllRecipes();
+            
+            // Проверяем, есть ли параметры поиска в URL
+            const urlParams = new URLSearchParams(window.location.search);
+            const category = urlParams.get('category');
+            const ingredient = urlParams.get('ingredient');
+            
+            if (category) {
+                document.getElementById('category').value = category;
+                document.getElementById('searchForm').dispatchEvent(new Event('submit'));
+            }
+            if (ingredient) {
+                document.getElementById('ingredient').value = ingredient;
+                document.getElementById('searchForm').dispatchEvent(new Event('submit'));
+            }
         });
     </script>
 </body>

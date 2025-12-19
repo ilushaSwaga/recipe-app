@@ -14,6 +14,7 @@ class UserLogin(BaseModel):
 
 class User(UserBase):
     id: int
+    is_admin: bool = False  # НОВОЕ
     
     class Config:
         from_attributes = True
@@ -21,6 +22,9 @@ class User(UserBase):
 class Token(BaseModel):
     access_token: str
     token_type: str
+    user_id: int
+    username: str
+    is_admin: bool  # НОВОЕ: возвращаем в токене
 
 class IngredientBase(BaseModel):
     name: str
@@ -40,6 +44,7 @@ class RecipeBase(BaseModel):
     instructions: str
     cooking_time: int
     category: str
+    is_public: bool = True  # НОВОЕ
 
 class RecipeCreate(RecipeBase):
     ingredients: List[str] = []
@@ -50,12 +55,13 @@ class RecipeUpdate(BaseModel):
     instructions: Optional[str] = None
     cooking_time: Optional[int] = None
     category: Optional[str] = None
+    is_public: Optional[bool] = None  # НОВОЕ
     ingredients: Optional[List[str]] = None
 
 class Recipe(RecipeBase):
     id: int
     owner_id: int
-    owner: dict  # Изменили на dict - просто словарь с данными
+    owner: dict
     ingredients: List[str]
     
     class Config:
